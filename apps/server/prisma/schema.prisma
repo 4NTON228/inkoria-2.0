@@ -1,0 +1,397 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ═══════ ПОЛЬЗОВАТЕЛИ ═══════
+
+enum Role {
+  USER
+  AUTHOR
+  MODERATOR
+  ADMIN
+}
+
+enum VipTier {
+  NONE
+  BRONZE
+  SILVER
+  GOLD
+}
+
+model User {
+  id            String    @id @default(cuid())
+  email         String    @unique
+  username      String    @unique
+  displayName   String
+  passwordHash  String
+  avatar        String?
+  banner        String?
+  bio           String?   @db.Text
+  role          Role      @default(USER)
+  vipTier       VipTier   @default(NONE)
+  xp            Int       @default(0)
+  level         Int       @default(1)
+  coins         Int       @default(0)
+  isVerified    Boolean   @default(false)
+  isBanned      Boolean   @default(false)
+  lastLoginAt   DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  mangas        Manga[]
+  chapters      Chapter[]
+  comments      Comment[]
+  ratings       Rating[]
+  readHistory   ReadHistory[]
+  bookmarks     Bookmark[]
+  following     Follow[]       @relation("follower")
+  followers     Follow[]       @relation("following")
+  sentMessages  Message[]      @relation("sender")
+  chatRooms     ChatMember[]
+  notifications Notification[]
+  transactions  Transaction[]
+  badges        UserBadge[]
+  streaks       UserStreak[]
+  xpLogs        XpLog[]
+  activities    Activity[]
+  reports       Report[]       @relation("reporter")
+
+  @@index([email])
+  @@index([username])
+  @@index([role])
+  @@index([level])
+}
+
+// ═══════ МАНГА ═══════
+
+enum MangaStatus {
+  DRAFT
+  ONGOING
+  COMPLETED
+  HIATUS
+}
+
+model Manga {
+  id          String      @id @default(cuid())
+  title       String
+  slug        String      @unique
+  synopsis    String      @db.Text
+  coverImage  String      @default("")
+  bannerImage String?
+  status      MangaStatus @default(DRAFT)
+  isNSFW      Boolean     @default(false)
+  isPremium   Boolean     @default(false)
+  viewCount   Int         @default(0)
+  likeCount   Int         @default(0)
+  authorId    String
+  author      User        @relation(fields: [authorId], references: [id])
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  chapters    Chapter[]
+  genres      MangaGenre[]
+  ratings     Rating[]
+  bookmarks   Bookmark[]
+  comments    Comment[]
+  chatRoom    ChatRoom?   @relation("mangaChat")
+
+  @@index([authorId])
+  @@index([slug])
+  @@index([status])
+  @@index([viewCount])
+}
+
+model Genre {
+  id     String       @id @default(cuid())
+  name   String       @unique
+  slug   String       @unique
+  icon   String?
+  mangas MangaGenre[]
+  chatRoom ChatRoom?  @relation("genreChat")
+}
+
+model MangaGenre {
+  mangaId String
+  genreId String
+  manga   Manga @relation(fields: [mangaId], references: [id], onDelete: Cascade)
+  genre   Genre @relation(fields: [genreId], references: [id], onDelete: Cascade)
+  @@id([mangaId, genreId])
+}
+
+model Chapter {
+  id            String    @id @default(cuid())
+  number        Float
+  title         String
+  authorId      String
+  mangaId       String
+  isPremium     Boolean   @default(false)
+  isEarlyAccess Boolean   @default(false)
+  coinPrice     Int       @default(0)
+  viewCount     Int       @default(0)
+  publishedAt   DateTime?
+  createdAt     DateTime  @default(now())
+
+  author      User      @relation(fields: [authorId], references: [id])
+  manga       Manga     @relation(fields: [mangaId], references: [id], onDelete: Cascade)
+  pages       Page[]
+  comments    Comment[]
+  readHistory ReadHistory[]
+  unlocks     ChapterUnlock[]
+
+  @@unique([mangaId, number])
+  @@index([mangaId])
+  @@index([publishedAt])
+}
+
+model Page {
+  id        String  @id @default(cuid())
+  number    Int
+  imageUrl  String
+  width     Int     @default(0)
+  height    Int     @default(0)
+  chapterId String
+  chapter   Chapter @relation(fields: [chapterId], references: [id], onDelete: Cascade)
+  @@unique([chapterId, number])
+}
+
+model ChapterUnlock {
+  id        String   @id @default(cuid())
+  userId    String
+  chapterId String
+  paidCoins Int
+  createdAt DateTime @default(now())
+  chapter   Chapter  @relation(fields: [chapterId], references: [id])
+  @@unique([userId, chapterId])
+}
+
+// ═══════ СОЦИАЛЬНАЯ СЕТЬ ═══════
+
+model Comment {
+  id        String   @id @default(cuid())
+  body      String   @db.Text
+  userId    String
+  mangaId   String?
+  chapterId String?
+  parentId  String?
+  likes     Int      @default(0)
+  createdAt DateTime @default(now())
+
+  user    User      @relation(fields: [userId], references: [id])
+  manga   Manga?    @relation(fields: [mangaId], references: [id], onDelete: Cascade)
+  chapter Chapter?  @relation(fields: [chapterId], references: [id], onDelete: Cascade)
+  parent  Comment?  @relation("replies", fields: [parentId], references: [id])
+  replies Comment[] @relation("replies")
+
+  @@index([mangaId])
+  @@index([chapterId])
+  @@index([userId])
+}
+
+model Rating {
+  id      String @id @default(cuid())
+  score   Int
+  userId  String
+  mangaId String
+  user    User   @relation(fields: [userId], references: [id])
+  manga   Manga  @relation(fields: [mangaId], references: [id], onDelete: Cascade)
+  @@unique([userId, mangaId])
+}
+
+model Follow {
+  followerId  String
+  followingId String
+  createdAt   DateTime @default(now())
+  follower    User @relation("follower", fields: [followerId], references: [id])
+  following   User @relation("following", fields: [followingId], references: [id])
+  @@id([followerId, followingId])
+}
+
+model Bookmark {
+  userId    String
+  mangaId   String
+  createdAt DateTime @default(now())
+  user      User  @relation(fields: [userId], references: [id])
+  manga     Manga @relation(fields: [mangaId], references: [id], onDelete: Cascade)
+  @@id([userId, mangaId])
+}
+
+model ReadHistory {
+  id          String    @id @default(cuid())
+  userId      String
+  chapterId   String
+  lastPage    Int       @default(1)
+  completedAt DateTime?
+  readTimeMs  Int       @default(0)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  user        User    @relation(fields: [userId], references: [id])
+  chapter     Chapter @relation(fields: [chapterId], references: [id])
+  @@unique([userId, chapterId])
+  @@index([userId])
+}
+
+model Activity {
+  id        String   @id @default(cuid())
+  userId    String
+  type      String
+  targetId  String?
+  metadata  Json?
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id])
+  @@index([userId, createdAt])
+}
+
+// ═══════ ЧАТ ═══════
+
+enum ChatRoomType {
+  DIRECT
+  GROUP
+  MANGA_DISCUSSION
+  GENRE_CHAT
+}
+
+model ChatRoom {
+  id        String       @id @default(cuid())
+  name      String?
+  type      ChatRoomType @default(DIRECT)
+  avatar    String?
+  mangaId   String?      @unique
+  genreId   String?      @unique
+  createdAt DateTime     @default(now())
+
+  manga     Manga?       @relation("mangaChat", fields: [mangaId], references: [id])
+  genre     Genre?       @relation("genreChat", fields: [genreId], references: [id])
+  members   ChatMember[]
+  messages  Message[]
+
+  @@index([type])
+}
+
+model ChatMember {
+  userId     String
+  chatRoomId String
+  joinedAt   DateTime @default(now())
+  isMuted    Boolean  @default(false)
+  lastReadAt DateTime @default(now())
+  user       User     @relation(fields: [userId], references: [id])
+  chatRoom   ChatRoom @relation(fields: [chatRoomId], references: [id], onDelete: Cascade)
+  @@id([userId, chatRoomId])
+}
+
+model Message {
+  id         String   @id @default(cuid())
+  body       String   @db.Text
+  senderId   String
+  chatRoomId String
+  isEdited   Boolean  @default(false)
+  isDeleted  Boolean  @default(false)
+  stickerId  String?
+  replyToId  String?
+  createdAt  DateTime @default(now())
+
+  sender   User     @relation("sender", fields: [senderId], references: [id])
+  chatRoom ChatRoom @relation(fields: [chatRoomId], references: [id], onDelete: Cascade)
+
+  @@index([chatRoomId, createdAt])
+  @@index([senderId])
+}
+
+// ═══════ ГЕЙМИФИКАЦИЯ ═══════
+
+model Badge {
+  id          String      @id @default(cuid())
+  name        String      @unique
+  description String
+  icon        String
+  category    String
+  xpReward    Int         @default(0)
+  condition   Json?
+  users       UserBadge[]
+}
+
+model UserBadge {
+  userId   String
+  badgeId  String
+  earnedAt DateTime @default(now())
+  user     User  @relation(fields: [userId], references: [id])
+  badge    Badge @relation(fields: [badgeId], references: [id])
+  @@id([userId, badgeId])
+}
+
+model UserStreak {
+  id          String   @id @default(cuid())
+  userId      String
+  currentDays Int      @default(1)
+  maxDays     Int      @default(1)
+  lastLoginAt DateTime @default(now())
+  user        User     @relation(fields: [userId], references: [id])
+  @@index([userId])
+}
+
+model XpLog {
+  id        String   @id @default(cuid())
+  userId    String
+  amount    Int
+  reason    String
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id])
+  @@index([userId, createdAt])
+}
+
+// ═══════ МОНЕТИЗАЦИЯ ═══════
+
+enum TransactionType {
+  SUBSCRIPTION
+  COIN_PURCHASE
+  CHAPTER_UNLOCK
+  DONATION
+  AUTHOR_PAYOUT
+}
+
+model Transaction {
+  id          String          @id @default(cuid())
+  userId      String
+  type        TransactionType
+  amount      Int
+  currency    String          @default("RUB")
+  description String?
+  recipientId String?
+  stripePayId String?
+  metadata    Json?
+  createdAt   DateTime        @default(now())
+  user        User            @relation(fields: [userId], references: [id])
+  @@index([userId, type])
+  @@index([createdAt])
+}
+
+// ═══════ УВЕДОМЛЕНИЯ И МОДЕРАЦИЯ ═══════
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  type      String
+  title     String
+  body      String
+  link      String?
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id])
+  @@index([userId, isRead])
+}
+
+model Report {
+  id          String   @id @default(cuid())
+  reason      String   @db.Text
+  targetType  String
+  targetId    String
+  reporterId  String
+  status      String   @default("PENDING")
+  createdAt   DateTime @default(now())
+  reporter    User     @relation("reporter", fields: [reporterId], references: [id])
+  @@index([status])
+}
