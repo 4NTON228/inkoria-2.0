@@ -28,7 +28,7 @@ const XP_REWARDS: Record<string, number> = {
   REGISTRATION: 50,
 };
 
-export async function grantXp(userId: string, reason: string, customAmount?: number) {
+async function grantXp(userId: string, reason: string, customAmount?: number) {
   const amount = customAmount || XP_REWARDS[reason] || 0;
   if (amount === 0) return null;
 

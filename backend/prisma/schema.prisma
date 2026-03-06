@@ -1,0 +1,307 @@
+// prisma/schema.prisma
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+// ════════════════════════════════════
+// ПОЛЬЗОВАТЕЛИ И РОЛИ
+// ════════════════════════════════════
+
+enum Role {
+  USER
+  AUTHOR
+  MODERATOR
+  ADMIN
+}
+
+model User {
+  id           String    @id @default(cuid())
+  email        String    @unique
+  username     String    @unique
+  passwordHash String
+  displayName  String?
+  avatar       String?
+  bio          String?
+  role         Role      @default(USER)
+  isVIP        Boolean   @default(false)
+  isSubscribed Boolean   @default(false)
+  subscriptionEnd DateTime?
+
+  // Author fields (nullable, populated when role=AUTHOR)
+  penName      String?
+  portfolio    String?
+  totalEarned  Float     @default(0)
+
+  // Stripe
+  stripeCustomerId String?
+
+  // Геймификация
+  xp            Int       @default(0)
+  level         Int       @default(1)
+  streak        Int       @default(0)
+  lastLoginDate DateTime?
+  loginRewardAt DateTime?
+
+  // Связи
+  manga           Manga[]
+  messages        Message[]
+  achievements    UserAchievement[]
+  readingHistory  ReadingHistory[]
+  subscriptions   UserSubscription[]
+  donationsGiven  Donation[]        @relation("DonationsGiven")
+  donationsReceived Donation[]      @relation("DonationsReceived")
+  notifications   Notification[]
+  transactions    Transaction[]
+  roomMemberships RoomMember[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([email])
+  @@index([username])
+  @@index([role])
+}
+
+// ════════════════════════════════════
+// МАНГА И ГЛАВЫ
+// ════════════════════════════════════
+
+enum MangaStatus {
+  ONGOING
+  COMPLETED
+  HIATUS
+  DROPPED
+}
+
+model Genre {
+  id    String @id @default(cuid())
+  name  String @unique
+  slug  String @unique
+  manga MangaGenre[]
+  rooms ChatRoom[]
+}
+
+model Manga {
+  id          String      @id @default(cuid())
+  slug        String      @unique
+  title       String
+  description String
+  cover       String
+  authorId    String
+  author      User        @relation(fields: [authorId], references: [id])
+  status      MangaStatus @default(ONGOING)
+  isAdult     Boolean     @default(false)
+  views       Int         @default(0)
+  rating      Float       @default(0)
+  ratingCount Int         @default(0)
+
+  chapters       Chapter[]
+  genres         MangaGenre[]
+  chatRoom       ChatRoom?
+  readingHistory ReadingHistory[]
+  subscriptions  UserSubscription[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([slug])
+  @@index([authorId])
+  @@index([status])
+  @@index([rating])
+}
+
+model Chapter {
+  id        String   @id @default(cuid())
+  mangaId   String
+  manga     Manga    @relation(fields: [mangaId], references: [id], onDelete: Cascade)
+  number    Float
+  title     String?
+  pages     Json     // массив URL страниц
+  isPremium Boolean  @default(false)
+  releaseDate DateTime @default(now())
+  earlyAccess DateTime?
+  views     Int      @default(0)
+
+  createdAt DateTime @default(now())
+
+  @@index([mangaId, number])
+  @@index([mangaId])
+}
+
+model MangaGenre {
+  mangaId String
+  genreId String
+  manga   Manga @relation(fields: [mangaId], references: [id], onDelete: Cascade)
+  genre   Genre @relation(fields: [genreId], references: [id])
+
+  @@id([mangaId, genreId])
+}
+
+model ReadingHistory {
+  id        String   @id @default(cuid())
+  userId    String
+  mangaId   String
+  chapterId String
+  page      Int      @default(1)
+  user      User     @relation(fields: [userId], references: [id])
+  manga     Manga    @relation(fields: [mangaId], references: [id])
+  readAt    DateTime @default(now())
+
+  @@unique([userId, chapterId])
+  @@index([userId, mangaId])
+}
+
+// ════════════════════════════════════
+// ЧАТ
+// ════════════════════════════════════
+
+enum RoomType {
+  MANGA_SERIES
+  GENRE
+  PRIVATE
+  GLOBAL
+}
+
+model ChatRoom {
+  id      String   @id @default(cuid())
+  name    String
+  type    RoomType
+  mangaId String?  @unique
+  genreId String?
+  manga   Manga?   @relation(fields: [mangaId], references: [id])
+  genre   Genre?   @relation(fields: [genreId], references: [id])
+
+  messages Message[]
+  members  RoomMember[]
+}
+
+model RoomMember {
+  roomId   String
+  userId   String
+  room     ChatRoom @relation(fields: [roomId], references: [id])
+  user     User     @relation(fields: [userId], references: [id])
+  joinedAt DateTime @default(now())
+
+  @@id([roomId, userId])
+}
+
+model Message {
+  id             String   @id @default(cuid())
+  roomId         String
+  userId         String
+  content        String
+  isDeleted      Boolean  @default(false)
+  isPremiumEmoji Boolean  @default(false)
+  replyToId      String?
+
+  room    ChatRoom  @relation(fields: [roomId], references: [id])
+  user    User      @relation(fields: [userId], references: [id])
+  replyTo Message?  @relation("replies", fields: [replyToId], references: [id])
+  replies Message[] @relation("replies")
+
+  createdAt DateTime @default(now())
+
+  @@index([roomId, createdAt])
+  @@index([userId])
+}
+
+// ════════════════════════════════════
+// ГЕЙМИФИКАЦИЯ
+// ════════════════════════════════════
+
+model Achievement {
+  id          String @id @default(cuid())
+  slug        String @unique
+  name        String
+  description String
+  icon        String
+  xpReward    Int    @default(0)
+  condition   Json   // { type: "chapters_read", count: 100 }
+
+  users UserAchievement[]
+}
+
+model UserAchievement {
+  userId        String
+  achievementId String
+  user          User        @relation(fields: [userId], references: [id])
+  achievement   Achievement @relation(fields: [achievementId], references: [id])
+  earnedAt      DateTime    @default(now())
+
+  @@id([userId, achievementId])
+}
+
+// ════════════════════════════════════
+// МОНЕТИЗАЦИЯ
+// ════════════════════════════════════
+
+enum TransactionType {
+  SUBSCRIPTION
+  DONATION
+  EARLY_ACCESS
+  PREMIUM_EMOJI
+  VIP
+}
+
+model Transaction {
+  id       String          @id @default(cuid())
+  userId   String
+  amount   Float
+  type     TransactionType
+  status   String          @default("pending")
+  metadata Json?
+
+  user User @relation(fields: [userId], references: [id])
+
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([status])
+}
+
+model Donation {
+  id       String  @id @default(cuid())
+  userId   String
+  authorId String
+  amount   Float
+  message  String?
+
+  user   User @relation("DonationsGiven", fields: [userId], references: [id])
+  author User @relation("DonationsReceived", fields: [authorId], references: [id])
+
+  createdAt DateTime @default(now())
+
+  @@index([authorId])
+}
+
+model UserSubscription {
+  id      String @id @default(cuid())
+  userId  String
+  mangaId String
+
+  user  User  @relation(fields: [userId], references: [id])
+  manga Manga @relation(fields: [mangaId], references: [id])
+
+  @@unique([userId, mangaId])
+}
+
+model Notification {
+  id      String  @id @default(cuid())
+  userId  String
+  type    String
+  message String
+  isRead  Boolean @default(false)
+  data    Json?
+
+  user User @relation(fields: [userId], references: [id])
+
+  createdAt DateTime @default(now())
+
+  @@index([userId, isRead])
+  @@index([userId, createdAt])
+}

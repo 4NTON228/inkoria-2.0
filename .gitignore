@@ -1,8 +1,44 @@
+# Зависимости
 node_modules/
+package-lock.json
+yarn.lock
+
+# Сборка
 dist/
+build/
 .next/
+out/
+
+# Окружение
 .env
 .env.local
+.env.production
+.env.development
+backend/.env
+frontend/.env.local
+
+# Базы данных
+*.db
+*.sqlite
+prisma/*.db
+prisma/*.db-journal
+
+# Логи
 *.log
-uploads/
+logs/
+npm-debug.log*
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
 .DS_Store
+Thumbs.db
+
+# Docker
+docker-compose.override.yml
+
+# Тесты
+coverage/
+.nyc_output/
