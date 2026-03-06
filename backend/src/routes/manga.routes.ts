@@ -5,19 +5,53 @@ import { authMiddleware, optionalAuth } from "../middleware/auth.middleware";
 import { requireRole } from "../middleware/role.middleware";
 import { validate } from "../middleware/validate.middleware";
 import { uploadCover } from "../middleware/upload.middleware";
-import { rateMangaSchema } from "../validators";
+import { 
+  createMangaSchema, 
+  updateMangaSchema, 
+  rateMangaSchema,
+  paginationSchema 
+} from "../validators";
 
 const router = Router();
 
-router.get("/", manga.listManga);
+// Публичные маршруты с валидацией пагинации
+router.get("/", validate(paginationSchema), manga.listManga);
 router.get("/trending", manga.getTrending);
-router.get("/recommendations", authMiddleware, manga.getRecommendations);
 router.get("/:slug", optionalAuth, manga.getManga);
 
-router.post("/", authMiddleware, requireRole("AUTHOR", "ADMIN"), uploadCover, manga.createManga);
-router.put("/:id", authMiddleware, requireRole("AUTHOR", "ADMIN"), uploadCover, manga.updateManga);
-router.delete("/:id", authMiddleware, requireRole("AUTHOR", "ADMIN"), manga.deleteManga);
+// Защищенные маршруты
+router.get("/recommendations", authMiddleware, manga.getRecommendations);
 
-router.post("/:id/rate", authMiddleware, validate(rateMangaSchema), manga.rateManga);
+// Создание манги (с валидацией)
+router.post("/", 
+  authMiddleware, 
+  requireRole("AUTHOR", "ADMIN"),
+  validate(createMangaSchema),
+  uploadCover, 
+  manga.createManga
+);
+
+// Обновление манги (с валидацией)
+router.put("/:id", 
+  authMiddleware, 
+  requireRole("AUTHOR", "ADMIN"),
+  validate(updateMangaSchema),
+  uploadCover, 
+  manga.updateManga
+);
+
+// Удаление манги
+router.delete("/:id", 
+  authMiddleware, 
+  requireRole("AUTHOR", "ADMIN"), 
+  manga.deleteManga
+);
+
+// Оценка манги (с валидацией)
+router.post("/:id/rate", 
+  authMiddleware, 
+  validate(rateMangaSchema), 
+  manga.rateManga
+);
 
 export default router;
